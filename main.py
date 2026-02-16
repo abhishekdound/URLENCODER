@@ -6,15 +6,14 @@ from langchain.chains.combine_documents import create_stuff_documents_chain
 
 from langchain.chains.retrieval import create_retrieval_chain
 
-from langchain_openai import ChatOpenAI
 
-
+from langchain_ollama import ChatOllama
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from langchain_community.document_loaders import UnstructuredURLLoader
 
-from langchain_openai import OpenAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 
 from langchain_community.vectorstores import FAISS
 
@@ -27,19 +26,24 @@ st.sidebar.title("News Article URLs")
 urls = []
 for i in range(3):
     url = st.sidebar.text_input(f"URL {i+1}")
-    urls.append(url)
+    if url.strip():
+        urls.append(url)
 process_url_clicked = st.sidebar.button("Process URLs")
 file_path = "faiss_store_openai.pkl"
 
 main_placeholder = st.empty()
-llm=ChatOpenAI(model="gpt-4o-mini",temperature=0.9,max_tokens=500)
-if process_url_clicked:
+llm = ChatOllama(
+    model="llama3",
+    temperature=0.7
+)
+if process_url_clicked and urls:
     loader = UnstructuredURLLoader(urls=urls)
     main_placeholder.text("Data Loading...Started...✅✅✅")
     data = loader.load()
     text_splitter = RecursiveCharacterTextSplitter(
         separators=['\n\n', '\n', '.', ','],
-        chunk_size=1000
+        chunk_size=1500,
+        chunk_overlap=200
     )
     main_placeholder.text("Text Splitter...Started...✅✅✅")
     docs = text_splitter.split_documents(data)
@@ -56,12 +60,16 @@ if process_url_clicked:
 query = main_placeholder.text_input("Question: ")
 if query:
     if os.path.exists(file_path):
+        main_placeholder.text("Analysis Started...✅✅✅")
+
         with open(file_path, "rb") as f:
             vectorstore = pickle.load(f)
-            retriever = vectorstore.as_retriever()
+            retriever = vectorstore.as_retriever(search_kwargs={"k": 6})
             prompt = ChatPromptTemplate.from_template("""
-            Answer the question using the provided context only.
-            If the answer is not in the context, say "I don't know".
+            You are a helpful assistant.
+            Use the context to answer clearly and concisely.
+            If partially known, infer logically.
+            Say "I don't know" only if nothing relevant exists.
 
             Context:
             {context}
